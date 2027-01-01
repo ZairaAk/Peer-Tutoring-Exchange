@@ -1,14 +1,17 @@
-# Peer Tutoring Exchange — Request Checklist
+# Request checklist
 
 Base URL: `http://localhost:8080`
 
-Replace `{profileId}` and `{listingId}` with the IDs returned by the create requests.
+Replace `{profileId}`, `{listingId}`, and `{ownerId}` with IDs returned by earlier requests.
 
 ## Tutor profiles
 
-### 1. Create tutor profile
+### 1. Create profile
 
-`POST /api/profiles`
+```http
+POST /api/profiles
+Content-Type: application/json
+```
 
 ```json
 {
@@ -19,35 +22,54 @@ Replace `{profileId}` and `{listingId}` with the IDs returned by the create requ
 }
 ```
 
-Expected: `201 Created`, response contains generated `id`, name, email, bio, and lowercase subject tags.
+Expected: `201 Created`, generated `id`, lowercase subject tags.
 
-### 2. List tutor profiles
+### 2. List profiles, paginated
 
-`GET /api/profiles`
+```http
+GET /api/profiles?page=0&size=10
+```
 
-Expected: `200 OK`, array containing Asha Rao.
+Expected: `200 OK`, page object with `content`, `page`, `size`, `totalElements`, `totalPages`, `first`, and `last`.
 
-### 3. Get tutor profile by ID
+### 3. Get one profile
 
-`GET /api/profiles/{profileId}`
+```http
+GET /api/profiles/{profileId}
+```
 
-Expected: `200 OK`, Asha Rao profile DTO.
+Expected: `200 OK`, the saved profile.
 
-### 4. Search profiles by mixed-case tag
+### 4. Search profiles by tag
 
-`GET /api/profiles/search?tag=JAVA`
+```http
+GET /api/profiles/search?tag=java&page=0&size=10
+```
 
-Expected: `200 OK`, Asha Rao returned once.
+Expected: `200 OK`, paginated profiles with the complete tag `java`, matched case-insensitively.
 
-### 5. Search profiles with no match
+### 5. Search with no matches
 
-`GET /api/profiles/search?tag=python`
+```http
+GET /api/profiles/search?tag=python&page=0&size=10
+```
 
-Expected: `200 OK`, empty array `[]`.
+Expected: `200 OK`, empty `content`, `totalElements` 0, `totalPages` 0, `first` and `last` both `true`.
 
-### 6. Replace tutor profile
+### 6. Out-of-range page
 
-`PUT /api/profiles/{profileId}`
+```http
+GET /api/profiles?page=9&size=2
+```
+
+Expected: `200 OK`, empty `content`, correct totals.
+
+### 7. Replace profile
+
+```http
+PUT /api/profiles/{profileId}
+Content-Type: application/json
+```
 
 ```json
 {
@@ -58,62 +80,82 @@ Expected: `200 OK`, empty array `[]`.
 }
 ```
 
-Expected: `200 OK`, bio and tags fully replaced.
+Expected: `200 OK`, full profile replaced.
 
-### 7. Patch tutor profile with explicit null
+### 8. Patch profile
 
-`PATCH /api/profiles/{profileId}`
+```http
+PATCH /api/profiles/{profileId}
+Content-Type: application/json
+```
 
 ```json
 {
-  "name": null,
   "bio": "Patched bio"
 }
 ```
 
-Expected: `200 OK`, name remains `Asha Rao`, bio becomes `Patched bio`.
+Expected: `200 OK`, only `bio` changes. `PATCH` with `{}` is a valid no-op, and `"subjectTags": []` clears tags.
 
-### 8. Duplicate email
+### 9. Patch explicit null is rejected
 
-`POST /api/profiles`
+```http
+PATCH /api/profiles/{profileId}
+Content-Type: application/json
+```
 
 ```json
 {
-  "name": "Another Asha",
-  "email": "ASHA@example.test",
-  "bio": "Duplicate email",
-  "subjectTags": ["java"]
+  "name": null
 }
 ```
 
-Expected: `409 Conflict`.
+Expected: `400 Bad Request`, error body with `status`, `message`, `path`, and `errors.name`. Stored profile is unchanged.
 
-### 9. Invalid profile
+### 10. Invalid profile
 
-`POST /api/profiles`
+```http
+POST /api/profiles
+Content-Type: application/json
+```
 
 ```json
 {
   "name": "",
   "email": "not-an-email",
-  "bio": "Invalid",
+  "bio": "hi",
   "subjectTags": ["java"]
 }
 ```
 
-Expected: `400 Bad Request`.
+Expected: `400 Bad Request`, `errors` contains `name`, `email`, and `bio`.
 
-### 10. Missing profile
+### 11. Duplicate email
 
-`GET /api/profiles/999999`
+Create another profile with email `ASHA@example.test`.
 
-Expected: `404 Not Found`.
+Expected: `409 Conflict`, error body with `status` 409.
 
-## Tutoring offers / listings
+### 12. Missing profile and invalid parameters
 
-### 11. Create listing
+```http
+GET /api/profiles/999999
+GET /api/profiles/0
+GET /api/profiles?page=-1
+GET /api/profiles?size=101
+GET /api/profiles/search
+```
 
-`POST /api/listings`
+Expected: `404` for the missing profile; `400` for invalid ID, paging, and missing `tag`.
+
+## Tutoring listings
+
+### 13. Create listing
+
+```http
+POST /api/listings
+Content-Type: application/json
+```
 
 ```json
 {
@@ -124,120 +166,75 @@ Expected: `404 Not Found`.
 }
 ```
 
-Replace `ownerId` with Asha Rao's profile ID.
+Use a real profile ID as `ownerId`. Expected: `201 Created`, lowercase topic tags.
 
-Expected: `201 Created`, response contains generated `id`, title, description, lowercase topic tags, and `ownerId`.
+### 14. List, search, and list by owner, paginated
 
-### 12. List listings
-
-`GET /api/listings`
-
-Expected: `200 OK`, array containing the Java collections listing.
-
-### 13. Get listing by ID
-
-`GET /api/listings/{listingId}`
-
-Expected: `200 OK`, listing DTO.
-
-### 14. Search listings by mixed-case tag
-
-`GET /api/listings/search?tag=COLLECTIONS`
-
-Expected: `200 OK`, Java collections listing returned once.
-
-### 15. Search listings with no match
-
-`GET /api/listings/search?tag=python`
-
-Expected: `200 OK`, empty array `[]`.
-
-### 16. List listings by owner
-
-`GET /api/listings/by-owner/{profileId}`
-
-Expected: `200 OK`, array containing Asha Rao's listing.
-
-### 17. Replace listing
-
-`PUT /api/listings/{listingId}`
-
-```json
-{
-  "title": "Java streams practice",
-  "description": "Beginner exercises on streams",
-  "topicTags": ["streams", "java"],
-  "ownerId": 1
-}
+```http
+GET /api/listings?page=0&size=10
+GET /api/listings/search?tag=java&page=0&size=10
+GET /api/listings/by-owner/{ownerId}?page=0&size=10
 ```
 
-Replace `ownerId` with Asha Rao's profile ID.
+Expected: `200 OK`, page object for each route. Unknown owner ID returns `404`, not an empty page.
 
-Expected: `200 OK`, title, description, and tags fully replaced.
+### 15. Get, replace, and patch listing
 
-### 18. Patch listing with explicit null
+```http
+GET /api/listings/{listingId}
+PUT /api/listings/{listingId}
+PATCH /api/listings/{listingId}
+```
 
-`PATCH /api/listings/{listingId}`
+PUT requires `title`, `description`, `topicTags`, and `ownerId`. PATCH changes only supplied fields; `{}` is a no-op and `"topicTags": []` clears tags.
+
+### 16. Patch explicit null is rejected
+
+```http
+PATCH /api/listings/{listingId}
+Content-Type: application/json
+```
 
 ```json
 {
   "title": null,
-  "description": "Patched description"
+  "ownerId": null
 }
 ```
 
-Expected: `200 OK`, title remains `Java streams practice`, description becomes `Patched description`.
+Expected: `400 Bad Request`, `errors` contains `title` and `ownerId`. Stored listing is unchanged.
 
-### 19. Create listing for unknown owner
+### 17. Invalid listing and unknown owner
 
-`POST /api/listings`
-
-```json
-{
-  "title": "Java collections practice",
-  "description": "Beginner exercises on lists and maps",
-  "topicTags": ["collections"],
-  "ownerId": 999999
-}
+```http
+POST /api/listings
+Content-Type: application/json
 ```
-
-Expected: `404 Not Found`.
-
-### 20. Listings for unknown owner
-
-`GET /api/listings/by-owner/999999`
-
-Expected: `404 Not Found`.
-
-### 21. Invalid listing
-
-`POST /api/listings`
 
 ```json
 {
   "title": "",
-  "description": "Invalid title",
+  "description": "hi",
   "topicTags": ["java"],
-  "ownerId": 1
+  "ownerId": 0
 }
 ```
 
-Replace `ownerId` with Asha Rao's profile ID.
+Expected: `400 Bad Request` with field errors. A valid-shaped request with a nonexistent `ownerId` returns `404`.
 
-Expected: `400 Bad Request`.
+### 18. Malformed and framework errors
 
-### 22. Missing listing
+```http
+POST /api/profiles
+Content-Type: application/json
 
-`GET /api/listings/999999`
+{ not json
+```
 
-Expected: `404 Not Found`.
+Expected: `400 Bad Request`, message `Malformed request body`.
 
-## Persistence check
+```http
+DELETE /api/profiles
+```
 
-1. Create Asha Rao's profile and listing.
-2. Stop the application.
-3. Start the application again.
-4. Run `GET /api/profiles/{profileId}`.
-5. Run `GET /api/listings/{listingId}`.
-
-Expected: both records are still returned after restart, proving they are stored in PostgreSQL.
+Expected: `405 Method Not Allowed` in the same error shape. Posting `text/plain` to `/api/profiles` returns `415 Unsupported Media Type`.

@@ -1,14 +1,15 @@
 package edu.sst.peertutoringexchange.service;
 
-import edu.sst.peertutoringexchange.dto.CreateTutorProfileRequest;
-import edu.sst.peertutoringexchange.dto.PatchTutorProfileRequest;
-import edu.sst.peertutoringexchange.dto.ReplaceTutorProfileRequest;
+import edu.sst.peertutoringexchange.dto.TutorProfileCreateRequest;
+import edu.sst.peertutoringexchange.dto.TutorProfilePatchRequest;
+import edu.sst.peertutoringexchange.dto.TutorProfileReplaceRequest;
 import edu.sst.peertutoringexchange.dto.TutorProfileResponse;
 import edu.sst.peertutoringexchange.entity.TutorProfile;
-import edu.sst.peertutoringexchange.exception.BadRequestException;
-import edu.sst.peertutoringexchange.exception.DuplicateEmailException;
-import edu.sst.peertutoringexchange.exception.ResourceNotFoundException;
+import edu.sst.peertutoringexchange.exception.DuplicateTutorProfileEmailException;
+import edu.sst.peertutoringexchange.exception.InvalidRequestException;
+import edu.sst.peertutoringexchange.exception.TutorProfileNotFoundException;
 import edu.sst.peertutoringexchange.repository.TutorProfileRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,18 +30,18 @@ public class TutorProfileService {
     }
 
     @Transactional
-    public TutorProfileResponse create(CreateTutorProfileRequest request) {
+    public TutorProfileResponse create(TutorProfileCreateRequest request) {
         String email = normalizeEmail(request.email());
         ensureEmailIsAvailable(email, null);
 
         TutorProfile profile = new TutorProfile(
-                request.name().trim(),
+                request.name(),
                 email,
-                normalizeOptionalText(request.bio()),
+                request.bio(),
                 normalizeTags(request.subjectTags())
         );
 
-        return TutorProfileResponse.from(tutorProfileRepository.save(profile));
+        return TutorProfileResponse.from(save(profile, email));
     }
 
     public List<TutorProfileResponse> findAll() {
@@ -55,42 +56,39 @@ public class TutorProfileService {
     }
 
     @Transactional
-    public TutorProfileResponse replace(Long id, ReplaceTutorProfileRequest request) {
+    public TutorProfileResponse replace(Long id, TutorProfileReplaceRequest request) {
         TutorProfile profile = getProfileOrThrow(id);
         String email = normalizeEmail(request.email());
         ensureEmailIsAvailable(email, id);
 
-        profile.setName(request.name().trim());
+        profile.setName(request.name());
         profile.setEmail(email);
-        profile.setBio(normalizeOptionalText(request.bio()));
+        profile.setBio(request.bio());
         profile.setSubjectTags(normalizeTags(request.subjectTags()));
 
-        return TutorProfileResponse.from(tutorProfileRepository.save(profile));
+        return TutorProfileResponse.from(save(profile, email));
     }
 
     @Transactional
-    public TutorProfileResponse patch(Long id, PatchTutorProfileRequest request) {
+    public TutorProfileResponse patch(Long id, TutorProfilePatchRequest request) {
         TutorProfile profile = getProfileOrThrow(id);
 
-        if (request.name() != null) {
-            profile.setName(request.name().trim());
+        if (request.isNamePresent()) {
+            profile.setName(request.getName());
         }
-        if (request.email() != null) {
-            if (request.email().isBlank()) {
-                throw new BadRequestException("email must not be blank");
-            }
-            String email = normalizeEmail(request.email());
+        if (request.isEmailPresent()) {
+            String email = normalizeEmail(request.getEmail());
             ensureEmailIsAvailable(email, id);
             profile.setEmail(email);
         }
-        if (request.bio() != null) {
-            profile.setBio(normalizeOptionalText(request.bio()));
+        if (request.isBioPresent()) {
+            profile.setBio(request.getBio());
         }
-        if (request.subjectTags() != null) {
-            profile.setSubjectTags(normalizeTags(request.subjectTags()));
+        if (request.isSubjectTagsPresent()) {
+            profile.setSubjectTags(normalizeTags(request.getSubjectTags()));
         }
 
-        return TutorProfileResponse.from(tutorProfileRepository.save(profile));
+        return TutorProfileResponse.from(save(profile, profile.getEmail()));
     }
 
     public List<TutorProfileResponse> searchByTag(String tag) {
@@ -100,16 +98,24 @@ public class TutorProfileService {
                 .toList();
     }
 
+    private TutorProfile save(TutorProfile profile, String email) {
+        try {
+            return tutorProfileRepository.saveAndFlush(profile);
+        } catch (DataIntegrityViolationException ex) {
+            throw new DuplicateTutorProfileEmailException("Email already in use: " + email);
+        }
+    }
+
     private TutorProfile getProfileOrThrow(Long id) {
         return tutorProfileRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Tutor profile not found: " + id));
+                .orElseThrow(() -> new TutorProfileNotFoundException("Tutor profile not found: " + id));
     }
 
     private void ensureEmailIsAvailable(String email, Long currentProfileId) {
         tutorProfileRepository.findByEmailIgnoreCase(email)
                 .filter(existing -> !existing.getId().equals(currentProfileId))
                 .ifPresent(existing -> {
-                    throw new DuplicateEmailException("Email already in use: " + email);
+                    throw new DuplicateTutorProfileEmailException("Email already in use: " + email);
                 });
     }
 
@@ -117,22 +123,15 @@ public class TutorProfileService {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-    private String normalizeOptionalText(String text) {
-        if (text == null || text.isBlank()) {
-            return null;
-        }
-        return text.trim();
-    }
-
-    private Set<String> normalizeTags(Set<String> tags) {
+    private Set<String> normalizeTags(List<String> tags) {
         return tags.stream()
                 .map(tag -> tag.trim().toLowerCase(Locale.ROOT))
                 .collect(Collectors.toSet());
     }
 
     private String normalizeSearchTag(String tag) {
-        if (tag == null || tag.isBlank()) {
-            throw new BadRequestException("tag must not be blank");
+        if (tag == null || tag.isBlank() || tag.trim().length() > 40) {
+            throw new InvalidRequestException("tag must be 1 to 40 characters");
         }
         return tag.trim().toLowerCase(Locale.ROOT);
     }

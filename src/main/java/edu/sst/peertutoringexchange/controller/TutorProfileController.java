@@ -1,11 +1,14 @@
 package edu.sst.peertutoringexchange.controller;
 
 import edu.sst.peertutoringexchange.dto.TutorProfileCreateRequest;
+import edu.sst.peertutoringexchange.dto.TutorProfilePageResponse;
 import edu.sst.peertutoringexchange.dto.TutorProfilePatchRequest;
 import edu.sst.peertutoringexchange.dto.TutorProfileReplaceRequest;
 import edu.sst.peertutoringexchange.dto.TutorProfileResponse;
 import edu.sst.peertutoringexchange.service.TutorProfileService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -21,8 +24,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @Validated
 @RestController
@@ -44,15 +45,20 @@ public class TutorProfileController {
     }
 
     @GetMapping
-    public ResponseEntity<List<TutorProfileResponse>> findAll() {
-        return ResponseEntity.ok(tutorProfileService.findAll());
+    public ResponseEntity<TutorProfilePageResponse> findAll(
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size
+    ) {
+        return ResponseEntity.ok(tutorProfileService.findAll(page, size));
     }
 
     @GetMapping("/search")
-    public ResponseEntity<List<TutorProfileResponse>> searchByTag(
-            @RequestParam @NotBlank @Size(min = 1, max = 40) String tag
+    public ResponseEntity<TutorProfilePageResponse> searchByTag(
+            @RequestParam @NotBlank @Size(min = 1, max = 40) String tag,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size
     ) {
-        return ResponseEntity.ok(tutorProfileService.searchByTag(tag));
+        return ResponseEntity.ok(tutorProfileService.searchByTag(tag, page, size));
     }
 
     @GetMapping("/{id}")

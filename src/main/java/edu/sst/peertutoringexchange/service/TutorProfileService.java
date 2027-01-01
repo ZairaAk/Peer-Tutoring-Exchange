@@ -1,6 +1,7 @@
 package edu.sst.peertutoringexchange.service;
 
 import edu.sst.peertutoringexchange.dto.TutorProfileCreateRequest;
+import edu.sst.peertutoringexchange.dto.TutorProfilePageResponse;
 import edu.sst.peertutoringexchange.dto.TutorProfilePatchRequest;
 import edu.sst.peertutoringexchange.dto.TutorProfileReplaceRequest;
 import edu.sst.peertutoringexchange.dto.TutorProfileResponse;
@@ -10,6 +11,8 @@ import edu.sst.peertutoringexchange.exception.InvalidRequestException;
 import edu.sst.peertutoringexchange.exception.TutorProfileNotFoundException;
 import edu.sst.peertutoringexchange.repository.TutorProfileRepository;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,11 +47,9 @@ public class TutorProfileService {
         return TutorProfileResponse.from(save(profile, email));
     }
 
-    public List<TutorProfileResponse> findAll() {
-        return tutorProfileRepository.findAll(Sort.by("id"))
-                .stream()
-                .map(TutorProfileResponse::from)
-                .toList();
+    public TutorProfilePageResponse findAll(int page, int size) {
+        return TutorProfilePageResponse.from(
+                tutorProfileRepository.findAll(pageable(page, size)));
     }
 
     public TutorProfileResponse findById(Long id) {
@@ -91,11 +92,13 @@ public class TutorProfileService {
         return TutorProfileResponse.from(save(profile, profile.getEmail()));
     }
 
-    public List<TutorProfileResponse> searchByTag(String tag) {
-        return tutorProfileRepository.findDistinctByTag(normalizeSearchTag(tag))
-                .stream()
-                .map(TutorProfileResponse::from)
-                .toList();
+    public TutorProfilePageResponse searchByTag(String tag, int page, int size) {
+        return TutorProfilePageResponse.from(
+                tutorProfileRepository.findDistinctByTag(normalizeSearchTag(tag), pageable(page, size)));
+    }
+
+    private Pageable pageable(int page, int size) {
+        return PageRequest.of(page, size, Sort.by("id").ascending());
     }
 
     private TutorProfile save(TutorProfile profile, String email) {

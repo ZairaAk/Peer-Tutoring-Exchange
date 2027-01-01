@@ -1,6 +1,7 @@
 package edu.sst.peertutoringexchange.service;
 
 import edu.sst.peertutoringexchange.dto.TutoringOfferCreateRequest;
+import edu.sst.peertutoringexchange.dto.TutoringOfferPageResponse;
 import edu.sst.peertutoringexchange.dto.TutoringOfferPatchRequest;
 import edu.sst.peertutoringexchange.dto.TutoringOfferReplaceRequest;
 import edu.sst.peertutoringexchange.dto.TutoringOfferResponse;
@@ -11,6 +12,8 @@ import edu.sst.peertutoringexchange.exception.TutorProfileNotFoundException;
 import edu.sst.peertutoringexchange.exception.TutoringOfferNotFoundException;
 import edu.sst.peertutoringexchange.repository.TutorProfileRepository;
 import edu.sst.peertutoringexchange.repository.TutoringOfferRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,11 +52,9 @@ public class TutoringOfferService {
         return TutoringOfferResponse.from(tutoringOfferRepository.save(offer));
     }
 
-    public List<TutoringOfferResponse> findAll() {
-        return tutoringOfferRepository.findAll(Sort.by("id"))
-                .stream()
-                .map(TutoringOfferResponse::from)
-                .toList();
+    public TutoringOfferPageResponse findAll(int page, int size) {
+        return TutoringOfferPageResponse.from(
+                tutoringOfferRepository.findAll(pageable(page, size)));
     }
 
     public TutoringOfferResponse findById(Long id) {
@@ -93,20 +94,20 @@ public class TutoringOfferService {
         return TutoringOfferResponse.from(tutoringOfferRepository.save(offer));
     }
 
-    public List<TutoringOfferResponse> searchByTag(String tag) {
-        return tutoringOfferRepository.findDistinctByTag(normalizeSearchTag(tag))
-                .stream()
-                .map(TutoringOfferResponse::from)
-                .toList();
+    public TutoringOfferPageResponse searchByTag(String tag, int page, int size) {
+        return TutoringOfferPageResponse.from(
+                tutoringOfferRepository.findDistinctByTag(normalizeSearchTag(tag), pageable(page, size)));
     }
 
-    public List<TutoringOfferResponse> findByOwnerId(Long ownerId) {
+    public TutoringOfferPageResponse findByOwnerId(Long ownerId, int page, int size) {
         getOwnerOrThrow(ownerId);
 
-        return tutoringOfferRepository.findByOwner_Id(ownerId)
-                .stream()
-                .map(TutoringOfferResponse::from)
-                .toList();
+        return TutoringOfferPageResponse.from(
+                tutoringOfferRepository.findByOwner_Id(ownerId, pageable(page, size)));
+    }
+
+    private Pageable pageable(int page, int size) {
+        return PageRequest.of(page, size, Sort.by("id").ascending());
     }
 
     private TutoringOffer getOfferOrThrow(Long id) {
